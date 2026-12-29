@@ -42,6 +42,10 @@ public:
 	static bool		GetCMSContent(const string& strCMSDataInput, string& strContentOutput);
 	static void		ParseCertSubject(const string& strSubject, jvalue& jvSubject);
 	static string	ASN1_TIMEtoString(const void* time);
+	// If the entitlements carry a wildcard application-identifier (e.g.
+	// "TEAMID.cz.*"), rewrite it (and matching keychain-access-groups) to the
+	// concrete bundle id, as Xcode does at sign time. Returns true if changed.
+	static bool		ConcretizeEntitlements(string& strEntitleData, const string& strBundleId);
 
 public:
 	bool	m_bAdhoc;

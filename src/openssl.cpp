@@ -692,6 +692,103 @@ bool ZSignAsset::Init(
 	return true;
 }
 
+bool ZSignAsset::ConcretizeEntitlements(string& strEntitleData, const string& strBundleId)
+{
+	// A wildcard provisioning profile carries an application-identifier like
+	// "TEAMID.cz.*". Xcode substitutes the concrete bundle id when it signs, but
+	// copying the profile's entitlements verbatim leaves the literal wildcard in
+	// the signature. Identity-scoped services (Siri Shortcuts / siriactionsd,
+	// keychain, app groups) can't resolve a wildcard identity and reject the
+	// app (NSCocoaErrorDomain 4097). Rewrite the wildcard to the concrete id,
+	// which the wildcard profile already authorizes, so the identity is usable.
+	if (strEntitleData.empty() || strBundleId.empty()) {
+		return false;
+	}
+
+	jvalue jvEnt;
+	if (!jvEnt.read_plist(strEntitleData)) {
+		return false;
+	}
+
+	// Read the App ID pattern from the entitlements themselves (no dependency on
+	// any cached member), so this works whatever the profile/entitlements source.
+	if (!jvEnt.has("application-identifier")) {
+		return false;
+	}
+	const char* pszAppId = jvEnt["application-identifier"].as_cstr();
+	if (NULL == pszAppId) {
+		return false;
+	}
+	string strAppIdPattern = pszAppId;
+
+	// Only act when it's actually a wildcard.
+	if (string::npos == strAppIdPattern.find('*')) {
+		return false;
+	}
+
+	// App ID = "<seed>.<pattern>"; seed is everything before the first dot.
+	size_t uDot = strAppIdPattern.find('.');
+	if (string::npos == uDot) {
+		return false;
+	}
+	string strSeed = strAppIdPattern.substr(0, uDot);     // e.g. GKYW6K58JX
+	string strPattern = strAppIdPattern.substr(uDot + 1); // e.g. cz.*
+
+	// Pattern must end with '*'. The literal part before it has to prefix the
+	// bundle id, or this bundle isn't covered by the wildcard: leave it alone
+	// rather than forge a mismatched identity.
+	if (strPattern.empty() || '*' != strPattern[strPattern.size() - 1]) {
+		return false;
+	}
+	string strPatternPrefix = strPattern.substr(0, strPattern.size() - 1); // e.g. "cz."
+	if (0 != strBundleId.compare(0, strPatternPrefix.size(), strPatternPrefix)) {
+		return false;
+	}
+
+	string strConcrete = strSeed + "." + strBundleId; // GKYW6K58JX.cz.kolbi.wqfiles
+
+	bool bChanged = false;
+
+	jvEnt["application-identifier"] = strConcrete;
+	bChanged = true;
+	if (jvEnt.has("com.apple.application-identifier")) { // macOS / Catalyst variant
+		jvEnt["com.apple.application-identifier"] = strConcrete;
+	}
+
+	// keychain-access-groups: concretize wildcard entries that share the seed,
+	// leaving concrete entries and special groups like "com.apple.token" intact.
+	if (jvEnt.has("keychain-access-groups") && jvEnt["keychain-access-groups"].is_array()) {
+		jvalue& jvKag = jvEnt["keychain-access-groups"];
+		string strSeedDot = strSeed + ".";
+		for (size_t i = 0; i < jvKag.size(); i++) {
+			const char* pszGroup = jvKag[i].as_cstr();
+			if (NULL == pszGroup) {
+				continue;
+			}
+			string strGroup = pszGroup;
+			if (string::npos != strGroup.find('*') &&
+				0 == strGroup.compare(0, strSeedDot.size(), strSeedDot)) {
+				jvKag[i] = strConcrete;
+			}
+		}
+	}
+
+	if (!bChanged) {
+		return false;
+	}
+
+	string strOut;
+	jvEnt.style_write_plist(strOut);
+	if (strOut.empty()) {
+		return false;
+	}
+	strEntitleData = strOut;
+
+	ZLog::PrintV(">>> Entitlements: application-identifier %s -> %s\n",
+		strAppIdPattern.c_str(), strConcrete.c_str());
+	return true;
+}
+
 bool ZSignAsset::GenerateCMS(const string& strCDHashData, const string& strCDHashesPlist, const string& strCodeDirectorySlotSHA1, const string& strAltnateCodeDirectorySlot256, string& strCMSOutput)
 {
 	return GenerateCMS((X509*)m_x509Cert, (EVP_PKEY*)m_evpPKey, strCDHashData, strCDHashesPlist, strCodeDirectorySlotSHA1, strAltnateCodeDirectorySlot256, strCMSOutput);

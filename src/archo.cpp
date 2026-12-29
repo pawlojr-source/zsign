@@ -339,8 +339,16 @@ bool ZArchO::BuildCodeSignature(ZSignAsset* pSignAsset,
 
 	string strEmptyEntitlements = "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n<!DOCTYPE plist PUBLIC \"-//Apple//DTD PLIST 1.0//EN\" \"http://www.apple.com/DTDs/PropertyList-1.0.dtd\">\n<plist version=\"1.0\">\n<dict/>\n</plist>\n";
 	ZSign::SlotBuildRequirements(strBundleId, pSignAsset->m_strSubjectCN, strRequirementsSlot);
-	ZSign::SlotBuildEntitlements(IsExecute() ? pSignAsset->m_strEntitleData : strEmptyEntitlements, strEntitlementsSlot);
-	ZSign::SlotBuildDerEntitlements(IsExecute() ? pSignAsset->m_strEntitleData : "", strDerEntitlementsSlot);
+
+	// Concretize a wildcard application-identifier (e.g. "TEAMID.cz.*") to this
+	// bundle's real id so the embedded entitlements carry a usable identity.
+	// Done per-bundle: the main app and each plug-in get their own concrete id.
+	string strEntitleData = pSignAsset->m_strEntitleData;
+	if (IsExecute()) {
+		ZSignAsset::ConcretizeEntitlements(strEntitleData, strBundleId);
+	}
+	ZSign::SlotBuildEntitlements(IsExecute() ? strEntitleData : strEmptyEntitlements, strEntitlementsSlot);
+	ZSign::SlotBuildDerEntitlements(IsExecute() ? strEntitleData : "", strDerEntitlementsSlot);
 
 	string strRequirementsSlotSHA1;
 	string strRequirementsSlotSHA256;
