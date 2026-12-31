@@ -58,6 +58,7 @@ public enum Zsign {
 	///   - customVersion: Custom version for the app bundle
 	///   - adhoc: If the app bundle should be signed using Adhoc (no signing identity)
 	///   - removeProvision: If `embedded.mobileprovision` should be excluded when signing
+	///   - nestedProvisions: Provisioning files for bundles inside the app, by their path in it (i.e. `PlugIns/Widget.appex`)
 	/// - Returns: True if its successful
 	static public func sign(
 		appPath: String = "",
@@ -70,6 +71,7 @@ public enum Zsign {
 		customVersion: String = "",
 		adhoc: Bool = false,
 		removeProvision: Bool = false,
+		nestedProvisions: [String: String] = [:],
 		completion: ((Bool, Error?) -> Void)? = nil
 	) -> Bool {
 		if zsign(
@@ -83,6 +85,7 @@ public enum Zsign {
 			customVersion,
 			adhoc,
 			removeProvision,
+			nestedProvisions,
 			completion.map { callback in
 				{ success, error in
 					callback(success, error)

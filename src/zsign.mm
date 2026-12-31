@@ -5,6 +5,7 @@
 //  Created by HAHALOSAH on 5/22/24.
 //
 
+#include <list>
 #include "zsign.hpp"
 #include "common.h"
 #include "openssl.h"
@@ -177,6 +178,7 @@ int zsign(
 	NSString *bundleversion,
 	bool adhoc,
 	bool excludeprovion,
+	NSDictionary<NSString *, NSString *> *nestedProvisions,
 	void(^completionHandler)(BOOL success, NSError *error)
 ) {
 	ZTimer atimer;
@@ -223,6 +225,20 @@ int zsign(
 	
 	atimer.Reset();
 	ZBundle bundle;
+	
+	// a list keeps the addresses the bundle holds on to valid
+	list<ZSignAsset> nestedAssets;
+	for (NSString *path in nestedProvisions) {
+		nestedAssets.emplace_back();
+		ZSignAsset& nested = nestedAssets.back();
+		string strNestedProv = [nestedProvisions[path] cStringUsingEncoding:NSUTF8StringEncoding];
+		if (!nested.Init(strCertFile, strPKeyFile, strNestedProv, "", strPassword, bAdhoc, bSHA256Only, false)) {
+			ZLog::ErrorV(">>> Can't use the profile for %s\n", [path UTF8String]);
+			return -1;
+		}
+		bundle.m_mapNestedAssets[[path UTF8String]] = &nested;
+	}
+	
 	bool bRet = bundle.SignFolder(&zsa, strFolder, strBundleId, strBundleVersion, strDisplayName, arrDylibFiles, bForce, bWeakInject, bEnableCache, excludeprovion);
 	ZLog::PrintV(">>> Signing:\t%s %s\n", strPath.c_str(), (bAdhoc ? " (Ad-hoc)" : ""));
 	atimer.PrintResult(bRet, ">>> Signed %s!", bRet ? "OK" : "Failed");

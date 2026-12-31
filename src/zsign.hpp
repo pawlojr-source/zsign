@@ -32,6 +32,7 @@ int zsign(
 	NSString *bundleversion,
 	bool adhoc,
 	bool dontGenerateEmbeddedMobileProvision,
+	NSDictionary<NSString *, NSString *> *nestedProvisions,
 	void(^completionHandler)(BOOL success, NSError *error)
 );
 

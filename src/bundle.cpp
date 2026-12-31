@@ -314,6 +314,20 @@ bool ZBundle::SignNode(jvalue& jvNode)
 		strBaseFolder += strFolder;
 	}
 
+	ZSignAsset* pSignAsset = m_pSignAsset;
+	auto itNested = m_mapNestedAssets.find(strFolder);
+	if (itNested != m_mapNestedAssets.end()) {
+		pSignAsset = itNested->second;
+		// has to be there before the resources are sealed
+		ZFile::RemoveFileV("%s/embedded.mobileprovision", strBaseFolder.c_str());
+		if (m_bWriteProvision && !pSignAsset->m_strProvData.empty()) {
+			if (!ZFile::WriteFileV(pSignAsset->m_strProvData, "%s/embedded.mobileprovision", strBaseFolder.c_str())) {
+				ZLog::ErrorV(">>> Can't write embedded.mobileprovision! %s\n", strFolder.c_str());
+				return false;
+			}
+		}
+	}
+
 	string strExePath = strBaseFolder + "/" + strBundleExe;
 	ZLog::PrintV(">>> SignFolder: %s, (%s)\n", ("/" == strFolder) ? ZUtil::GetBaseName(m_strAppFolder.c_str()) : strFolder.c_str(), strBundleExe.c_str());
 
@@ -380,7 +394,7 @@ bool ZBundle::SignNode(jvalue& jvNode)
 		}
 	}
 
-	if (!macho.Sign(m_pSignAsset, bForceSign, strBundleId, strInfoSHA1, strInfoSHA256, strCodeResData)) {
+	if (!macho.Sign(pSignAsset, bForceSign, strBundleId, strInfoSHA1, strInfoSHA256, strCodeResData)) {
 		return false;
 	}
 
@@ -517,6 +531,7 @@ bool ZBundle::SignFolder(ZSignAsset* pSignAsset,
 	m_bForceSign = bForce;
 	m_pSignAsset = pSignAsset;
 	m_bWeakInject = bWeakInject;
+	m_bWriteProvision = excludeProvisioning;
 	if (NULL == m_pSignAsset) {
 		return false;
 	}

@@ -3,6 +3,7 @@
 #include "json.h"
 #include "openssl.h"
 #include <vector>
+#include <map>
 
 class ZBundle
 {
@@ -39,10 +40,14 @@ private:
 private:
 	bool			m_bForceSign;
 	bool			m_bWeakInject;
+	bool			m_bWriteProvision = false;
 	ZSignAsset*		m_pSignAsset;
 	vector<string>	m_arrInjectDylibs;
 
 public:
 	string			m_strAppFolder;
+	// Profiles for bundles inside the app, such as "PlugIns/Widget.appex", keyed by
+	// their path in it. Anything not listed is signed with the app's own profile.
+	map<string, ZSignAsset*> m_mapNestedAssets;
 	string signFailedFiles;
 };
